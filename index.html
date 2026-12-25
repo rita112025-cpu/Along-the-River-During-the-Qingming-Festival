@@ -1,0 +1,963 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>清明上河圖動態版</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --ink:#2b2118; --paper:#f3ead6; --paper2:#e9dcbf; --accent:#9c3d2e; --gold:#b8862e;
+    --panel:rgba(250,245,232,.96); --line:rgba(90,64,38,.28);
+    --sky1:#f7e8c8; --sky2:#e9d9b4; --sky3:#dcc79c;
+    --river1:#7fa8a0; --river2:#4f7d78;
+    --veil:0; --stars:0; --glow:0; --sun:1;
+  }
+  body.night{
+    --ink:#e8ddc8; --paper:#141a26; --paper2:#1b2334; --accent:#e0a458; --gold:#e6b95c;
+    --panel:rgba(24,30,44,.96); --line:rgba(230,205,160,.3);
+    --sky1:#10182c; --sky2:#1a2742; --sky3:#2a3550;
+    --river1:#2c4a5e; --river2:#1c3347;
+    --veil:.38; --stars:1; --glow:1; --sun:0;
+  }
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:"Noto Sans TC",system-ui,sans-serif; color:var(--ink);
+    background:var(--paper); transition:background .8s,color .8s;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .wrap{max-width:1440px;margin:0 auto;padding:10px 14px 18px;}
+  /* ---------- control bar ---------- */
+  .bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:6px 2px 10px;}
+  .bar .lead{font-family:"Noto Serif TC",serif;font-weight:900;font-size:1.05rem;letter-spacing:.14em;margin-right:2px;}
+  .bar .lead small{display:block;font-family:"Noto Sans TC",sans-serif;font-weight:400;font-size:.72rem;letter-spacing:.05em;opacity:.72;margin-top:1px;}
+  button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:999px;
+    min-height:38px;padding:6px 14px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:.88rem;
+    transition:background .2s,border-color .2s;}
+  button:hover{border-color:var(--gold);}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fdf6e7;font-weight:700;min-width:104px;justify-content:center;}
+  body.night button.primary{color:#241a0c;}
+  button[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:#fff8ea;font-weight:700;}
+  .speed{display:inline-flex;align-items:center;gap:8px;font-size:.85rem;padding:0 4px;}
+  .speed input[type=range]{width:110px;accent-color:var(--accent);height:38px;margin:0;}
+  .speed output{min-width:3.2em;font-variant-numeric:tabular-nums;opacity:.85;}
+  .spacer{flex:1;}
+  .jumps{display:flex;flex-wrap:wrap;gap:6px;}
+  .jumps button{padding:6px 11px;font-size:.84rem;}
+  /* ---------- stage ---------- */
+  .stage{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;
+    box-shadow:0 14px 38px rgba(60,40,15,.20);background:var(--paper2);}
+  .viewport{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;cursor:grab;touch-action:pan-x pan-y;
+    -webkit-overflow-scrolling:touch;}
+  .viewport::-webkit-scrollbar{display:none;}
+  .viewport.dragging{cursor:grabbing;}
+  .scroll-inner{position:relative;display:inline-block;line-height:0;}
+  svg.scene{display:block;height:min(70vh,680px);width:auto;min-height:340px;}
+  @media (max-width:640px){ svg.scene{height:50vh;min-height:300px;} .bar .lead{font-size:.98rem;} }
+  /* section ribbon */
+  .ribbon{position:absolute;top:10px;left:12px;z-index:5;pointer-events:none;
+    font-family:"Noto Serif TC",serif;font-weight:700;letter-spacing:.22em;font-size:.92rem;
+    background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px 6px 14px;
+    transition:background .8s;}
+  .ribbon small{display:block;font-family:"Noto Sans TC",sans-serif;font-weight:400;letter-spacing:.06em;font-size:.68rem;opacity:.7;margin-top:1px;}
+  .hint{position:absolute;top:10px;right:12px;z-index:5;pointer-events:none;font-size:.74rem;opacity:.85;
+    background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px;transition:background .8s;}
+  @media (max-width:640px){ .hint{display:none;} }
+  /* progress */
+  .progress{position:absolute;left:0;right:0;bottom:0;height:5px;background:rgba(90,64,38,.18);z-index:6;}
+  .progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--accent));}
+  /* hotspots */
+  .hotspot{position:absolute;z-index:4;transform:translate(-50%,-50%);border:none;background:none;padding:0;
+    width:44px;height:44px;min-height:44px;cursor:pointer;}
+  .hotspot .dot{position:absolute;left:50%;top:50%;width:15px;height:15px;transform:translate(-50%,-50%);
+    border-radius:50%;background:radial-gradient(circle at 35% 32%,#ffe9b0,#d99a2b 70%);
+    border:2px solid #fff6df;box-shadow:0 2px 8px rgba(60,35,0,.45);}
+  .hotspot .ring{position:absolute;left:50%;top:50%;width:15px;height:15px;transform:translate(-50%,-50%);
+    border-radius:50%;border:2px solid rgba(217,154,43,.85);animation:pulse 2.2s ease-out infinite;}
+  .hotspot .tag{position:absolute;left:50%;bottom:calc(50% + 14px);transform:translateX(-50%);white-space:nowrap;
+    font-family:"Noto Serif TC",serif;font-weight:700;font-size:.78rem;letter-spacing:.12em;color:#3a2a16;
+    background:rgba(250,244,226,.94);border:1px solid rgba(140,100,50,.45);border-radius:6px;padding:2px 8px 2px 10px;
+    box-shadow:0 3px 10px rgba(60,40,10,.25);pointer-events:none;}
+  .hotspot.active .dot{background:radial-gradient(circle at 35% 32%,#ffd9c9,#b23a26 72%);}
+  @keyframes pulse{0%{width:15px;height:15px;opacity:.9}70%{width:42px;height:42px;opacity:0}100%{width:42px;height:42px;opacity:0}}
+  /* info card */
+  .card{position:absolute;z-index:7;right:14px;bottom:16px;width:min(360px,calc(100% - 28px));
+    background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px 12px;
+    box-shadow:0 12px 32px rgba(40,26,8,.28);transition:background .8s,opacity .3s,transform .3s;}
+  .card.hidden{opacity:0;pointer-events:none;transform:translateY(10px);}
+  .card .kicker{font-size:.7rem;letter-spacing:.28em;color:var(--accent);font-weight:700;}
+  .card h2{font-family:"Noto Serif TC",serif;margin:3px 0 6px;font-size:1.28rem;letter-spacing:.08em;}
+  .card p{margin:0 0 8px;font-size:.9rem;line-height:1.65;}
+  .card .fact{font-size:.82rem;line-height:1.6;border-top:1px dashed var(--line);padding-top:8px;opacity:.92;}
+  .card .fact b{color:var(--accent);}
+  .card .close{position:absolute;top:6px;right:6px;width:38px;height:38px;min-height:38px;padding:0;border:none;
+    border-radius:50%;font-size:1.05rem;justify-content:center;opacity:.75;}
+  @media (max-width:640px){ .card{position:relative;left:auto;right:auto;bottom:auto;width:auto;margin:10px;padding:10px 14px 8px;box-shadow:none;}
+    .card p{font-size:.84rem;line-height:1.55;} .card h2{font-size:1.1rem;} .card .fact{font-size:.78rem;}
+    .bar{gap:6px;} .bar button{min-height:36px;padding:5px 11px;font-size:.84rem;} .speed input[type=range]{width:84px;height:36px;} }
+  .foot{display:flex;flex-wrap:wrap;gap:4px 18px;justify-content:space-between;padding:10px 2px 0;
+    font-size:.78rem;opacity:.78;line-height:1.6;}
+  .foot .route{font-family:"Noto Serif TC",serif;letter-spacing:.1em;}
+  /* ---------- SVG scene theming ---------- */
+  .sky-a{stop-color:var(--sky1);transition:stop-color .8s;}
+  .sky-b{stop-color:var(--sky2);transition:stop-color .8s;}
+  .sky-c{stop-color:var(--sky3);transition:stop-color .8s;}
+  .river-a{stop-color:var(--river1);transition:stop-color .8s;}
+  .river-b{stop-color:var(--river2);transition:stop-color .8s;}
+  #veil{opacity:var(--veil);transition:opacity .8s;}
+  .star,#moon{opacity:var(--stars);transition:opacity .8s;}
+  #sun{opacity:var(--sun);transition:opacity .8s;}
+  .glow{opacity:var(--glow);transition:opacity .8s;}
+  .sign{font-family:"Noto Serif TC",serif;font-weight:700;fill:#3a2a16;}
+  .sign-v{font-family:"Noto Serif TC",serif;font-weight:900;fill:#fdf3da;}
+  /* ---------- SVG animation ---------- */
+  .walker{animation:walk var(--d,3.2s) ease-in-out infinite alternate;}
+  @keyframes walk{from{transform:translateX(calc(var(--r,26px) * -1))}to{transform:translateX(var(--r,26px))}}
+  .bob{animation:bob .62s ease-in-out infinite alternate;}
+  @keyframes bob{from{transform:translateY(0)}to{transform:translateY(-2.4px)}}
+  .leg-l{transform-box:fill-box;transform-origin:top center;animation:swing .62s ease-in-out infinite alternate;}
+  .leg-r{transform-box:fill-box;transform-origin:top center;animation:swing .62s ease-in-out infinite alternate-reverse;}
+  @keyframes swing{from{transform:rotate(16deg)}to{transform:rotate(-16deg)}}
+  .arm{transform-box:fill-box;transform-origin:top center;animation:swing .62s ease-in-out infinite alternate;}
+  .boat{transform-box:fill-box;transform-origin:center;animation:boatbob 3.4s ease-in-out infinite alternate;}
+  @keyframes boatbob{from{transform:translateY(0) rotate(-.35deg)}to{transform:translateY(3px) rotate(.4deg)}}
+  .drift{animation:drift var(--d,26s) ease-in-out infinite alternate;}
+  @keyframes drift{from{transform:translateX(calc(var(--r,60px) * -1))}to{transform:translateX(var(--r,60px))}}
+  .oar{transform-box:fill-box;transform-origin:top right;animation:row 1.7s ease-in-out infinite;}
+  @keyframes row{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(18deg)}}
+  .flag{transform-box:fill-box;transform-origin:left center;animation:wave 1.5s ease-in-out infinite alternate;}
+  @keyframes wave{from{transform:skewY(2.5deg) scaleX(.94)}to{transform:skewY(-3.5deg) scaleX(1.02)}}
+  .banner{transform-box:fill-box;transform-origin:top center;animation:sway 2.6s ease-in-out infinite alternate;}
+  @keyframes sway{from{transform:rotate(2.2deg)}to{transform:rotate(-2.2deg)}}
+  .wave-line{stroke-dasharray:26 18;animation:flow 2.6s linear infinite;}
+  @keyframes flow{to{stroke-dashoffset:-44;}}
+  .wheel{transform-origin:center;transform-box:fill-box;animation:spin 2.8s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .cart{animation:walk var(--d,7s) ease-in-out infinite alternate;}
+  .smoke{animation:smoke 4.5s ease-out infinite;opacity:0;}
+  @keyframes smoke{0%{transform:translateY(0) scale(.6);opacity:0}25%{opacity:.5}100%{transform:translateY(-52px) translateX(14px) scale(1.5);opacity:0}}
+  .cloud{animation:drift var(--d,60s) ease-in-out infinite alternate;}
+  .bird{animation:fly var(--d,34s) linear infinite;}
+  @keyframes fly{from{transform:translateX(0) translateY(0)}50%{transform:translateX(-420px) translateY(-26px)}to{transform:translateX(-900px) translateY(6px)}}
+  .flap{transform-origin:center;transform-box:fill-box;animation:flap .5s ease-in-out infinite alternate;}
+  @keyframes flap{from{transform:scaleY(.55)}to{transform:scaleY(1.15)}}
+  .lantern-body{transform-box:fill-box;transform-origin:top center;animation:sway 3s ease-in-out infinite alternate;}
+  body.night .flicker{animation:flicker 1.9s ease-in-out infinite alternate;}
+  @keyframes flicker{from{opacity:.55}to{opacity:1}}
+  .willow{transform-box:fill-box;transform-origin:top center;animation:sway 4.2s ease-in-out infinite alternate;}
+  .sail{transform-box:fill-box;transform-origin:bottom center;animation:sailbillow 3.8s ease-in-out infinite alternate;}
+  @keyframes sailbillow{from{transform:skewX(-1.4deg)}to{transform:skewX(1.8deg)}}
+  .pole-man{transform-box:fill-box;transform-origin:bottom center;animation:pole 2.4s ease-in-out infinite;}
+  @keyframes pole{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(6deg)}}
+  @media (prefers-reduced-motion: reduce){
+    .walker,.bob,.leg-l,.leg-r,.arm,.boat,.drift,.oar,.flag,.banner,.wheel,.cart,.smoke,.cloud,.bird,.flap,.lantern-body,.willow,.sail,.pole-man,.hotspot .ring{animation:none !important;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="lead">清明上河圖 · 動態長卷
+      <small>依北宋張擇端原作意象重新繪製，由右向左展開</small>
+    </div>
+    <button id="playBtn" class="primary" aria-pressed="true">❚❚ 暫停捲動</button>
+    <label class="speed">速度
+      <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1" aria-label="捲動速度">
+      <output id="speedOut">1.0×</output>
+    </label>
+    <button id="nightBtn" aria-pressed="false">🌙 夜遊汴京</button>
+    <div class="spacer"></div>
+    <nav class="jumps" aria-label="跳到場景">
+      <button data-jump="0.875">郊野田園</button>
+      <button data-jump="0.625">汴河船隻</button>
+      <button data-jump="0.375">虹橋市集</button>
+      <button data-jump="0.125">城門街市</button>
+    </nav>
+  </div>
+
+  <div class="stage">
+    <div class="ribbon"><span id="sectionName">郊野田園</span><small id="sectionSub">卷首 · 春郊踏青</small></div>
+    <div class="hint">拖曳或滾輪橫移 · 點金色標記看解說</div>
+    <div class="viewport" id="viewport">
+      <div class="scroll-inner" id="scrollInner">
+        <svg class="scene" id="scene" viewBox="0 90 4800 630" role="img"
+             aria-label="清明上河圖動態長卷：由右至左為郊野田園、汴河船隻、虹橋市集與城門街市，人物船隻車馬皆在活動。">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+              <stop class="sky-a" offset="0"/><stop class="sky-b" offset=".62"/><stop class="sky-c" offset="1"/>
+            </linearGradient>
+            <linearGradient id="river" x1="0" y1="0" x2="0" y2="1">
+              <stop class="river-a" offset="0"/><stop class="river-b" offset="1"/>
+            </linearGradient>
+            <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#d9c69c"/><stop offset="1" stop-color="#b89a6c"/>
+            </linearGradient>
+            <radialGradient id="lampGlow">
+              <stop offset="0" stop-color="#ffd98a" stop-opacity=".95"/>
+              <stop offset=".45" stop-color="#ffb84d" stop-opacity=".45"/>
+              <stop offset="1" stop-color="#ff9a2e" stop-opacity="0"/>
+            </radialGradient>
+            <pattern id="paperTex" width="90" height="90" patternUnits="userSpaceOnUse">
+              <circle cx="12" cy="20" r="1.1" fill="#8a6c3c" opacity=".10"/>
+              <circle cx="58" cy="66" r="1.4" fill="#8a6c3c" opacity=".08"/>
+              <circle cx="80" cy="14" r=".9" fill="#8a6c3c" opacity=".10"/>
+              <circle cx="34" cy="84" r="1" fill="#8a6c3c" opacity=".07"/>
+            </pattern>
+          </defs>
+          <rect x="0" y="90" width="4800" height="630" fill="url(#sky)"/>
+          <g id="skyLayer"></g>
+          <g id="farLayer"></g>
+          <g id="groundLayer"></g>
+          <g id="riverLayer"></g>
+          <g id="buildLayer"></g>
+          <g id="actorLayer"></g>
+          <g id="foreLayer"></g>
+          <rect x="0" y="90" width="4800" height="630" fill="url(#paperTex)" pointer-events="none"/>
+          <rect id="veil" x="0" y="90" width="4800" height="630" fill="#131f3d" pointer-events="none"/>
+          <g id="lightLayer" pointer-events="none"></g>
+        </svg>
+        <!-- hotspots injected by JS -->
+      </div>
+    </div>
+    <article class="card" id="card" aria-live="polite">
+      <button class="close" id="cardClose" aria-label="關閉解說">✕</button>
+      <div class="kicker" id="cardKicker">長卷導覽</div>
+      <h2 id="cardTitle">由右向左，逛一趟汴京</h2>
+      <p id="cardBody">長卷正緩緩向左展開：先經春郊田園，再沿汴河看漕船往來，過虹橋市集，最後抵城門街市。點畫面上的金色標記，可以看每一處的解說。</p>
+      <div class="fact" id="cardFact"><b>小知識</b>　《清明上河圖》為北宋畫家張擇端所作，描繪都城汴京（今河南開封）清明時節的市井繁華，原作現藏北京故宮博物院。本頁為依原作意象重新繪製的動態詮釋，非原作圖像。</div>
+    </article>
+    <div class="progress"><i id="progressBar"></i></div>
+  </div>
+
+  <div class="foot">
+    <span class="route">卷首 郊野田園 → 汴河船隻 → 虹橋市集 → 城門街市 卷尾</span>
+    <span>操作：拖曳／滾輪橫移 · 播放鍵自動捲動 · 夜遊模式看燈火汴京</span>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+/* deterministic pseudo-random so the scroll looks the same every visit */
+var seed = 112025;
+function rnd(){ seed = (seed*1103515245 + 12345) % 2147483648; return seed/2147483648; }
+function rr(a,b){ return a + rnd()*(b-a); }
+function pick(arr){ return arr[Math.floor(rnd()*arr.length)]; }
+function f(n){ return Math.round(n*10)/10; }
+
+var ROBES = ["#5b6e8c","#7a5c3e","#8c4a3a","#4f7268","#6e6257","#946b4a","#44586e","#7d7466","#a08b62","#5e4a63"];
+var SKIN = "#e3b98f";
+
+/* ---------------- figure builders (return SVG strings) ---------------- */
+function person(x,y,s,opt){
+  opt = opt||{};
+  var c = opt.color||pick(ROBES), flip = opt.flip?-1:1;
+  var d = f(rr(2.4,4.6)), range = Math.round(rr(14,44));
+  var delay = f(-rr(0,3));
+  var hat = opt.hat===undefined ? pick(["futou","straw","cap","none","futou"]) : opt.hat;
+  var hatSvg = "";
+  if(hat==="futou") hatSvg = '<path d="M-4.6,-33 h9.2 v3.4 h-9.2 z" fill="#2e2a26"/><path d="M-4.6,-31 q-7,1 -8.6,6 M4.6,-31 q7,1 8.6,6" stroke="#2e2a26" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
+  else if(hat==="straw") hatSvg = '<path d="M-9,-30.5 L0,-37 L9,-30.5 Z" fill="#c9a95e"/><ellipse cx="0" cy="-30.3" rx="9.5" ry="1.8" fill="#b3924a"/>';
+  else if(hat==="cap") hatSvg = '<path d="M-4.8,-30.5 a4.8,4.8 0 0 1 9.6,0 Z" fill="#3c3833"/>';
+  var carry = "";
+  if(opt.carry==="pole") carry = '<path d="M-17,-27 Q0,-31 17,-27" stroke="#7a5c34" stroke-width="2.2" fill="none"/>'
+    + '<path d="M-17,-27 l0,7 M17,-27 l0,7" stroke="#7a5c34" stroke-width="1.2"/>'
+    + '<path d="M-22,-20 h10 l-1.6,8 h-6.8 Z" fill="#a5814f"/><path d="M12,-20 h10 l-1.6,8 h-6.8 Z" fill="#96754a"/>';
+  else if(opt.carry==="basket") carry = '<path d="M7,-16 l9,0 l-1.8,8 h-5.4 Z" fill="#a5814f"/>';
+  else if(opt.carry==="bundle") carry = '<rect x="-13" y="-24" width="8" height="10" rx="2" fill="#8c7a5a"/>';
+  else if(opt.carry==="fan") carry = '<path d="M8,-19 l7,-6 l2.4,3.4 l-7,5 Z" fill="#e8dcc0"/>';
+  var inner =
+    '<g class="bob" style="animation-delay:'+delay+'s">'
+    + '<line class="leg-l" x1="-2.2" y1="-11" x2="-3" y2="0" stroke="#4a4038" stroke-width="3" stroke-linecap="round"/>'
+    + '<line class="leg-r" x1="2.2" y1="-11" x2="3" y2="0" stroke="#574b40" stroke-width="3" stroke-linecap="round"/>'
+    + '<path d="M-5.6,-29 L5.6,-29 L7.6,-9 L-7.6,-9 Z" fill="'+c+'"/>'
+    + '<path d="M-5.6,-29 L0,-21 L5.6,-29 L3.4,-29 L0,-24.4 L-3.4,-29 Z" fill="#f0e6cf" opacity=".85"/>'
+    + '<rect x="-6.4" y="-17.5" width="12.8" height="2.6" fill="#3a3129" opacity=".55"/>'
+    + '<line class="arm" x1="-5" y1="-26" x2="-8.6" y2="-15" stroke="'+c+'" stroke-width="3.4" stroke-linecap="round"/>'
+    + '<line class="arm" style="animation-direction:alternate-reverse" x1="5" y1="-26" x2="8.6" y2="-15" stroke="'+c+'" stroke-width="3.4" stroke-linecap="round"/>'
+    + '<circle cx="0" cy="-33.4" r="4.9" fill="'+SKIN+'"/>'
+    + hatSvg + carry
+    + '</g>';
+  if(opt.still) return '<g transform="translate('+f(x)+','+f(y)+') scale('+f(s*flip)+','+f(s)+')">'+inner+'</g>';
+  return '<g class="walker" style="--d:'+d+'s;--r:'+range+'px;animation-delay:'+delay+'s">'
+       + '<g transform="translate('+f(x)+','+f(y)+') scale('+f(s*flip)+','+f(s)+')">'+inner+'</g></g>';
+}
+
+function tree(x,y,s,kind){
+  kind = kind||pick(["willow","pine","round","willow"]);
+  var g = "";
+  if(kind==="willow"){
+    g = '<path d="M0,0 Q3,-34 1,-58" stroke="#5d4630" stroke-width="6" fill="none" stroke-linecap="round"/>'
+      + '<g class="willow" style="animation-delay:'+f(-rr(0,4))+'s">';
+    for(var i=0;i<15;i++){
+      var dx = -40 + i*5.7, len = rr(40,64);
+      g += '<path d="M'+f(dx*0.3)+',-64 Q'+f(dx)+','+f(-64+len*0.4)+' '+f(dx*1.05)+','+f(-64+len)+'" stroke="'+(i%2?'#6d8a4e':'#7d9a58')+'" stroke-width="3.4" fill="none" stroke-linecap="round" opacity=".9"/>';
+    }
+    g += '<ellipse cx="0" cy="-66" rx="38" ry="16" fill="#7d9a58" opacity=".85"/><ellipse cx="-14" cy="-72" rx="24" ry="12" fill="#86a562" opacity=".8"/></g>';
+  } else if(kind==="pine"){
+    g = '<path d="M0,0 Q-2,-30 2,-52" stroke="#4e3a28" stroke-width="6" fill="none" stroke-linecap="round"/>'
+      + '<path d="M2,-52 L-30,-40 M2,-58 L28,-48 M1,-44 L-22,-32" stroke="#4e3a28" stroke-width="3.4" fill="none" stroke-linecap="round"/>'
+      + '<ellipse cx="-30" cy="-42" rx="19" ry="8" fill="#4f6e4a"/><ellipse cx="28" cy="-50" rx="18" ry="8" fill="#577a50"/>'
+      + '<ellipse cx="0" cy="-66" rx="21" ry="9" fill="#4f6e4a"/><ellipse cx="-20" cy="-33" rx="14" ry="6" fill="#5d8155"/>';
+  } else {
+    g = '<path d="M0,0 Q2,-26 0,-44" stroke="#5d4630" stroke-width="6" fill="none" stroke-linecap="round"/>'
+      + '<circle cx="-16" cy="-52" r="17" fill="#6d8a4e"/><circle cx="15" cy="-56" r="19" fill="#7d9a58"/>'
+      + '<circle cx="0" cy="-70" r="20" fill="#86a562"/><circle cx="-4" cy="-48" r="14" fill="#759354"/>';
+  }
+  return '<g transform="translate('+f(x)+','+f(y)+') scale('+f(s)+')">'+g+'</g>';
+}
+
+function roofPath(w,h,color){
+  return '<path d="M'+f(-w/2-14)+','+f(-h)+' Q0,'+f(-h-16)+' '+f(w/2+14)+','+f(-h)
+       + ' L'+f(w/2-6)+','+f(-h-13)+' Q0,'+f(-h-26)+' '+f(-w/2+6)+','+f(-h-13)+' Z" fill="'+color+'"/>'
+       + '<rect x="'+f(-w/2-2)+'" y="'+f(-h-3)+'" width="'+f(w+4)+'" height="5" fill="#4a3a2a" opacity=".55"/>';
+}
+
+/* shop / house with sign, lanterns registered into lights */
+var lights = [];
+function lantern(x,y,s){
+  lights.push('<circle class="glow flicker" cx="'+f(x)+'" cy="'+f(y)+'" r="'+f(30*s)+'" fill="url(#lampGlow)" style="animation-delay:'+f(-rr(0,2))+'s"/>');
+  return '<g transform="translate('+f(x)+','+f(y-13*s)+') scale('+f(s)+')"><g class="lantern-body">'
+       + '<line x1="0" y1="0" x2="0" y2="6" stroke="#5d4630" stroke-width="1.6"/>'
+       + '<ellipse cx="0" cy="13" rx="7.5" ry="8.5" fill="#b23a26"/>'
+       + '<path d="M-7.5,13 h15 M-5,6.5 q5,3 10,0 M-5,19.5 q5,-3 10,0" stroke="#8c2a1a" stroke-width="1.1" fill="none"/>'
+       + '<line x1="0" y1="21.5" x2="0" y2="27" stroke="#d99a2b" stroke-width="2"/></g></g>';
+}
+
+function shop(x,y,w,h,sign,opt){
+  opt = opt||{};
+  var wall = opt.wall||pick(["#e6d7b8","#dfcdaa","#e9dfc6","#d8c39c"]);
+  var roof = opt.roof||pick(["#5c5a55","#4e4c48","#65584a","#57534e"]);
+  var g = '<g transform="translate('+f(x)+','+f(y)+')">';
+  g += '<rect x="'+f(-w/2)+'" y="'+f(-h)+'" width="'+f(w)+'" height="'+f(h)+'" fill="'+wall+'" stroke="#8a6c48" stroke-width="1.4"/>';
+  /* timber frame */
+  g += '<path d="M'+f(-w/2)+','+f(-h+4)+' h'+f(w)+' M'+f(-w/6)+','+f(-h)+' v'+f(h)+' M'+f(w/6)+','+f(-h)+' v'+f(h)+'" stroke="#7a5c3a" stroke-width="2.4" opacity=".7"/>';
+  /* windows / door */
+  var floors = opt.floors||1;
+  for(var fl=0; fl<floors; fl++){
+    var wy = -h + 12 + fl*(h/Math.max(floors,1));
+    var wh = Math.min(30, h/floors - 16);
+    for(var i=-1;i<=1;i++){
+      if(fl===floors-1 && i===0 && floors>1) continue;
+      var wx = i*(w/3);
+      g += '<rect x="'+f(wx-13)+'" y="'+f(wy)+'" width="26" height="'+f(wh)+'" fill="#f4ead2" stroke="#7a5c3a" stroke-width="1.6"/>'
+         + '<path d="M'+f(wx-13)+','+f(wy+wh/2)+' h26 M'+f(wx)+','+f(wy)+' v'+f(wh)+'" stroke="#a8895e" stroke-width="1.2"/>';
+      lights.push('<rect class="glow flicker" x="'+f(x+wx-13)+'" y="'+f(y+wy)+'" width="26" height="'+f(wh)+'" fill="#ffca6a" opacity=".85" style="animation-delay:'+f(-rr(0,2))+'s"/>');
+    }
+  }
+  if(floors===1){
+    g += '<rect x="-15" y="-46" width="30" height="46" fill="#4a3826"/>'
+       + '<rect x="-15" y="-46" width="30" height="46" fill="none" stroke="#7a5c3a" stroke-width="2"/>';
+  } else {
+    g += '<rect x="-14" y="-44" width="28" height="44" fill="#4a3826"/>'
+       + '<path d="M'+f(-w/2-4)+',-48 h'+f(w+8)+'" stroke="#7a5c3a" stroke-width="3"/>';
+    /* balcony railing */
+    g += '<path d="M'+f(-w/2)+',-52 h'+f(w)+'" stroke="#6b4e30" stroke-width="2.2"/>';
+    for(var b=-w/2+6;b<w/2;b+=11) g += '<line x1="'+f(b)+'" y1="-52" x2="'+f(b)+'" y2="-44" stroke="#6b4e30" stroke-width="1.6"/>';
+  }
+  g += roofPath(w,h,roof);
+  if(opt.awning){
+    g += '<path d="M'+f(-w/2-8)+',-52 L'+f(w/2+8)+',-52 L'+f(w/2+16)+',-38 L'+f(-w/2-16)+',-38 Z" fill="'+pick(["#8c6a4a","#7d7466","#946b4a"])+'" opacity=".92"/>';
+  }
+  g += '</g>';
+  /* vertical sign banner */
+  if(sign){
+    var chars = sign.split("");
+    var bh = chars.length*21 + 14;
+    g += '<g transform="translate('+f(x+w/2+16)+','+f(y-h+2)+')"><g class="banner" style="animation-delay:'+f(-rr(0,2.6))+'s">'
+       + '<line x1="-16" y1="0" x2="0" y2="0" stroke="#5d4630" stroke-width="2.6"/>'
+       + '<rect x="-14" y="0" width="28" height="'+bh+'" fill="#9c3d2e" stroke="#7c2d20" stroke-width="1.4"/>';
+    chars.forEach(function(ch,i){
+      g += '<text class="sign-v" x="0" y="'+(24+i*21)+'" font-size="15" text-anchor="middle">'+ch+'</text>';
+    });
+    g += '</g></g>';
+  }
+  if(opt.lanterns){
+    g += lantern(x-w/2+8, y-h+16, .95) + lantern(x+w/2-8, y-h+16, .95);
+  }
+  return g;
+}
+
+function stall(x,y,s,goods){
+  var g = '<g transform="translate('+f(x)+','+f(y)+') scale('+f(s)+')">';
+  g += '<rect x="-34" y="-26" width="68" height="10" fill="#8a6a44"/>'
+     + '<path d="M-30,-16 v16 M30,-16 v16" stroke="#6b4e30" stroke-width="3.4"/>'
+     + '<path d="M-42,-58 L42,-58 L34,-40 L-34,-40 Z" fill="'+pick(["#b3924a","#8c7a5a","#a5814f"])+'"/>'
+     + '<path d="M-34,-40 v-18 M34,-40 v-18" stroke="#6b4e30" stroke-width="3"/>';
+  for(var i=0;i<6;i++){
+    g += '<circle cx="'+(-26+i*10.5)+'" cy="-31" r="4.6" fill="'+pick(["#c96f3a","#8aa653","#c9a13a","#a34a3a","#e0d3ae"])+'"/>';
+  }
+  if(goods) g += '<rect x="-22" y="-72" width="44" height="15" fill="#f0e2c4" stroke="#8a6c48"/>'
+     + '<text class="sign" x="0" y="-60.5" font-size="11.5" text-anchor="middle">'+goods+'</text>';
+  g += '</g>';
+  return g;
+}
+
+function boat(x,y,s,opt){
+  opt = opt||{};
+  var dir = opt.flip?-1:1;
+  var g = '<g class="drift" style="--d:'+f(rr(20,34))+'s;--r:'+Math.round(rr(40,95))+'px;animation-delay:'+f(-rr(0,10))+'s">'
+        + '<g transform="translate('+f(x)+','+f(y)+') scale('+f(s*dir)+','+f(s)+')"><g class="boat" style="animation-delay:'+f(-rr(0,3))+'s">';
+  /* hull */
+  g += '<path d="M-118,-6 Q-104,16 -62,20 L74,20 Q112,14 124,-14 L104,-12 Q60,-2 -60,-2 Q-96,-2 -118,-6 Z" fill="#6e4f30"/>'
+     + '<path d="M-118,-6 Q-60,4 104,-12" stroke="#8a6a44" stroke-width="3" fill="none"/>'
+     + '<path d="M-84,12 h168" stroke="#543c22" stroke-width="2.4" opacity=".7"/>';
+  /* cabin */
+  g += '<rect x="-58" y="-42" width="104" height="40" fill="#e2d2ae" stroke="#8a6c48" stroke-width="1.6"/>'
+     + '<path d="M-66,-42 Q-6,-58 54,-42 L46,-50 Q-6,-62 -58,-50 Z" fill="#5c5a55"/>'
+     + '<path d="M-40,-42 v40 M-12,-42 v40 M16,-42 v40" stroke="#a8895e" stroke-width="2"/>'
+     + '<rect x="-34" y="-34" width="17" height="20" fill="#f4ead2" stroke="#7a5c3a"/>'
+     + '<rect x="20" y="-34" width="17" height="20" fill="#f4ead2" stroke="#7a5c3a"/>';
+  lights.push('<circle class="glow flicker" cx="'+f(x+dir*s*66)+'" cy="'+f(y-s*30)+'" r="'+f(26*s)+'" fill="url(#lampGlow)"/>');
+  g += lantern(66, -30, .8);
+  /* mast + sail */
+  if(opt.sail){
+    g += '<line x1="58" y1="-4" x2="58" y2="-128" stroke="#5d4630" stroke-width="4"/>'
+       + '<g class="sail"><path d="M60,-124 Q112,-96 104,-30 L60,-22 Z" fill="#e8dcc0" stroke="#b39a6c" stroke-width="1.6"/>'
+       + '<path d="M62,-98 Q96,-88 102,-64 M62,-70 Q94,-62 103,-44" stroke="#c4ab7c" stroke-width="1.6" fill="none"/></g>'
+       + '<path d="M58,-128 l26,6 l-26,7 Z" fill="#9c3d2e" class="flag"/>';
+  } else {
+    g += '<line x1="52" y1="-4" x2="52" y2="-96" stroke="#5d4630" stroke-width="3.6"/>'
+       + '<path d="M52,-96 l30,7 l-30,8 Z" fill="#9c3d2e" class="flag"/>';
+  }
+  /* cargo */
+  if(opt.cargo){
+    for(var i=0;i<4;i++) g += '<rect x="'+(-104+i*15)+'" y="-20" width="14" height="15" fill="'+pick(["#a5814f","#96754a","#8c7a5a"])+'" stroke="#6b4e30"/>';
+    g += '<ellipse cx="-88" cy="-24" rx="17" ry="7" fill="#b3924a"/>';
+  }
+  /* crew: rower with oar at stern, poler at bow */
+  g += '<g transform="translate(-92,-4) scale(.92)"><g class="bob">'
+     + '<path d="M-5,-26 L5,-26 L7,-4 L-7,-4 Z" fill="#4f7268"/>'
+     + '<circle cx="0" cy="-30" r="4.6" fill="'+SKIN+'"/>'
+     + '<path d="M-9,-33 L0,-40 L9,-33 Z" fill="#c9a95e"/></g>'
+     + '<g transform="translate(-4,-16)"><g class="oar"><line x1="0" y1="0" x2="-34" y2="26" stroke="#7a5c34" stroke-width="3.4" stroke-linecap="round"/>'
+     + '<path d="M-34,26 l-9,8 l7,3 l7,-7 Z" fill="#8a6a44"/></g></g></g>';
+  g += '<g transform="translate(96,-8) scale(.92)"><g class="pole-man">'
+     + '<path d="M-5,-26 L5,-26 L7,-2 L-7,-2 Z" fill="#7a5c3e"/>'
+     + '<circle cx="0" cy="-30" r="4.6" fill="'+SKIN+'"/>'
+     + '<path d="M-9,-33 L0,-40 L9,-33 Z" fill="#c9a95e"/>'
+     + '<line x1="6" y1="-34" x2="20" y2="14" stroke="#7a5c34" stroke-width="3" stroke-linecap="round"/></g></g>';
+  g += '</g></g></g>';
+  return g;
+}
+
+function horseCart(x,y,s,opt){
+  opt = opt||{};
+  var dir = opt.flip?-1:1;
+  var g = '<g class="cart" style="--d:'+f(rr(6,10))+'s;--r:'+Math.round(rr(46,90))+'px;animation-delay:'+f(-rr(0,6))+'s">'
+        + '<g transform="translate('+f(x)+','+f(y)+') scale('+f(s*dir)+','+f(s)+')">';
+  /* cart */
+  g += '<rect x="-58" y="-46" width="52" height="30" fill="#8a6a44" stroke="#6b4e30" stroke-width="1.6"/>'
+     + '<path d="M-58,-38 h52 M-58,-28 h52" stroke="#6b4e30" stroke-width="1.6"/>'
+     + '<path d="M-60,-46 Q-32,-66 -4,-46 Z" fill="#b3924a"/>';
+  if(opt.load) g += '<ellipse cx="-32" cy="-50" rx="20" ry="9" fill="#c9b083"/>';
+  [-44,-18].forEach(function(wx){
+    g += '<g class="wheel"><circle cx="'+wx+'" cy="-11" r="11" fill="none" stroke="#543c22" stroke-width="3.4"/>'
+       + '<path d="M'+(wx-11)+',-11 h22 M'+wx+',-22 v22 M'+(wx-7.8)+','+(-18.8)+' l15.6,15.6 M'+(wx+7.8)+',-18.8 l-15.6,15.6" stroke="#6b4e30" stroke-width="2"/></g>';
+  });
+  g += '<path d="M-6,-30 L26,-26 M-6,-20 L26,-18" stroke="#6b4e30" stroke-width="3"/>';
+  /* horse */
+  var hc = opt.color||pick(["#6e4f30","#4a3a2c","#8a6a4a","#5d4630"]);
+  g += '<g class="bob" style="animation-duration:.5s">'
+     + '<ellipse cx="46" cy="-34" rx="27" ry="13" fill="'+hc+'"/>'
+     + '<path d="M66,-42 Q80,-58 92,-56 L98,-46 Q86,-38 74,-30 Z" fill="'+hc+'"/>'
+     + '<path d="M88,-57 l3,-8 l5,7 Z" fill="'+hc+'"/>'
+     + '<path d="M64,-46 Q74,-60 88,-60 L84,-50 Q74,-48 68,-38 Z" fill="#33261a"/>'
+     + '<circle cx="92" cy="-50" r="1.8" fill="#1e160f"/>'
+     + '<path d="M20,-40 Q8,-30 12,-12 L18,-14 Q16,-28 26,-34 Z" fill="#33261a"/>'
+     + '<line class="leg-l" x1="28" y1="-24" x2="24" y2="-2" stroke="'+hc+'" stroke-width="5" stroke-linecap="round"/>'
+     + '<line class="leg-r" x1="36" y1="-24" x2="40" y2="-2" stroke="'+hc+'" stroke-width="5" stroke-linecap="round"/>'
+     + '<line class="leg-r" x1="58" y1="-24" x2="54" y2="-2" stroke="'+hc+'" stroke-width="5" stroke-linecap="round"/>'
+     + '<line class="leg-l" x1="65" y1="-24" x2="69" y2="-2" stroke="'+hc+'" stroke-width="5" stroke-linecap="round"/>'
+     + '<rect x="34" y="-49" width="20" height="7" rx="2" fill="#9c3d2e"/>'
+     + '</g>';
+  /* driver */
+  g += '<g transform="translate(-2,-44) scale(.95)"><path d="M-5,-24 L5,-24 L7,-2 L-7,-2 Z" fill="#5b6e8c"/>'
+     + '<circle cx="0" cy="-28" r="4.6" fill="'+SKIN+'"/><path d="M-9,-31 L0,-38 L9,-31 Z" fill="#c9a95e"/>'
+     + '<line x1="4" y1="-20" x2="20" y2="-14" stroke="#5b6e8c" stroke-width="3.2" stroke-linecap="round"/></g>';
+  g += '</g></g>';
+  return g;
+}
+
+function donkey(x,y,s,flip){
+  var dir = flip?-1:1;
+  return '<g class="cart" style="--d:'+f(rr(7,11))+'s;--r:'+Math.round(rr(40,80))+'px">'
+    + '<g transform="translate('+f(x)+','+f(y)+') scale('+f(s*dir)+','+f(s)+')"><g class="bob" style="animation-duration:.55s">'
+    + '<ellipse cx="0" cy="-30" rx="24" ry="11" fill="#8d8578"/>'
+    + '<path d="M18,-36 Q30,-48 40,-46 L44,-38 Q34,-32 24,-26 Z" fill="#8d8578"/>'
+    + '<path d="M34,-47 l-2,-13 l6,2 l2,11 Z M40,-46 l2,-12 l5,3 l-1,10 Z" fill="#7d7668"/>'
+    + '<path d="M-22,-36 Q-30,-26 -27,-12 L-22,-13 Q-24,-24 -17,-30 Z" fill="#5d574c"/>'
+    + '<line class="leg-l" x1="-15" y1="-21" x2="-18" y2="-1" stroke="#8d8578" stroke-width="4.4" stroke-linecap="round"/>'
+    + '<line class="leg-r" x1="-7" y1="-21" x2="-4" y2="-1" stroke="#7d7668" stroke-width="4.4" stroke-linecap="round"/>'
+    + '<line class="leg-r" x1="12" y1="-21" x2="9" y2="-1" stroke="#8d8578" stroke-width="4.4" stroke-linecap="round"/>'
+    + '<line class="leg-l" x1="19" y1="-21" x2="22" y2="-1" stroke="#7d7668" stroke-width="4.4" stroke-linecap="round"/>'
+    + '<rect x="-13" y="-47" width="24" height="13" rx="3" fill="#a5814f"/>'
+    + '<ellipse cx="-1" cy="-48" rx="13" ry="5" fill="#c9b083"/>'
+    + '</g></g></g>';
+}
+
+function flagPole(x,y,h,text,color){
+  var g = '<g transform="translate('+f(x)+','+f(y)+')">'
+    + '<line x1="0" y1="0" x2="0" y2="'+f(-h)+'" stroke="#5d4630" stroke-width="3.4"/>'
+    + '<circle cx="0" cy="'+f(-h-3)+'" r="3.4" fill="#d99a2b"/>'
+    + '<g transform="translate(0,'+f(-h+4)+')"><g class="flag" style="animation-delay:'+f(-rr(0,1.5))+'s">'
+    + '<path d="M0,0 h54 l-9,13 l9,13 h-54 Z" fill="'+(color||"#9c3d2e")+'"/>';
+  if(text) g += '<text class="sign-v" x="24" y="20" font-size="17" text-anchor="middle">'+text+'</text>';
+  g += '</g></g></g>';
+  return g;
+}
+
+function smoke(x,y){
+  var g = "";
+  for(var i=0;i<3;i++)
+    g += '<circle class="smoke" cx="'+f(x)+'" cy="'+f(y)+'" r="'+(6+i*2.5)+'" fill="#cfc4ae" style="animation-delay:'+f(i*1.5)+'s"/>';
+  return g;
+}
+
+/* ---------------- compose the scroll ---------------- */
+var sky="", far="", ground="", river="", build="", actor="", fore="";
+
+/* sky: sun, clouds, birds, stars, moon */
+sky += '<g id="sun"><circle cx="4420" cy="186" r="40" fill="#e8b84b" opacity=".9"/>'
+     + '<circle cx="4420" cy="186" r="56" fill="#e8b84b" opacity=".22"/></g>';
+for(var i=0;i<130;i++){
+  var sx=rr(0,4800), sy=rr(100,320);
+  sky += '<circle class="star" cx="'+f(sx)+'" cy="'+f(sy)+'" r="'+f(rr(.8,2))+'" fill="#f4ead2"/>';
+}
+sky += '<g id="moon"><circle cx="430" cy="178" r="30" fill="#f2e6c8"/>'
+     + '<circle cx="418" cy="170" r="26" fill="#1a2742" opacity=".0"/>'
+     + '<circle cx="420" cy="186" r="5" fill="#ddd0ac"/><circle cx="442" cy="166" r="4" fill="#ddd0ac"/></g>';
+for(var c=0;c<11;c++){
+  var cx=rr(120,4700), cy=rr(140,250), cs=rr(.7,1.5);
+  sky += '<g class="cloud" style="--d:'+f(rr(46,80))+'s;--r:'+Math.round(rr(50,110))+'px;animation-delay:'+f(-rr(0,40))+'s">'
+       + '<g transform="translate('+f(cx)+','+f(cy)+') scale('+f(cs)+')" fill="#f7efdb" opacity=".82">'
+       + '<ellipse cx="0" cy="0" rx="52" ry="14"/><ellipse cx="-30" cy="5" rx="34" ry="10"/><ellipse cx="32" cy="5" rx="36" ry="11"/>'
+       + '<ellipse cx="2" cy="-9" rx="30" ry="11"/></g></g>';
+}
+for(var b=0;b<4;b++){
+  var bx=rr(900,4600), by=rr(150,260);
+  var flock='<g class="bird" style="--d:'+f(rr(30,44))+'s;animation-delay:'+f(-rr(0,30))+'s">';
+  for(var k=0;k<5;k++){
+    var ox=k*30-(k%2)*12, oy=(k%3)*11;
+    flock += '<g transform="translate('+f(bx+ox)+','+f(by+oy)+')"><g class="flap" style="animation-delay:'+f(-rr(0,.5))+'s">'
+           + '<path d="M-12,0 Q-5,-7 0,0 Q5,-7 12,0" stroke="#4a4038" stroke-width="2.4" fill="none" stroke-linecap="round"/></g></g>';
+  }
+  sky += flock+'</g>';
+}
+
+/* distant hills + rooftops silhouette */
+far += '<path d="M0,392 Q420,300 900,368 Q1420,286 1980,360 Q2560,282 3160,356 Q3780,276 4360,348 Q4640,316 4800,344 L4800,470 L0,470 Z" fill="#a8a583" opacity=".55"/>'
+     + '<path d="M0,430 Q560,352 1180,414 Q1880,344 2620,408 Q3400,340 4140,404 Q4560,372 4800,396 L4800,486 L0,486 Z" fill="#8f9a72" opacity=".5"/>';
+/* distant pagoda */
+far += '<g transform="translate(3320,392)" opacity=".8">'
+     + '<path d="M-17,0 L-12,-118 L12,-118 L17,0 Z" fill="#8d8271"/>'
+     + [-118,-88,-58,-28].map(function(yy){
+         return '<path d="M-40,'+yy+' Q0,'+(yy-16)+' 40,'+yy+' L26,'+(yy-11)+' Q0,'+(yy-22)+' -26,'+(yy-11)+' Z" fill="#57534e"/>';
+       }).join("")
+     + '<line x1="0" y1="-118" x2="0" y2="-140" stroke="#57534e" stroke-width="3"/></g>';
+
+/* ground base */
+ground += '<rect x="0" y="438" width="4800" height="282" fill="url(#ground)"/>'
+        + '<path d="M0,438 Q1200,420 2400,436 Q3600,420 4800,434 L4800,720 L0,720 Z" fill="#cbb384" opacity=".65"/>';
+
+/* ---- section 1 (right): 郊野田園 x 3600–4800 ---- */
+var fieldCols=["#9db06a","#b3bd78","#8aa653","#c2c184","#a8b56e"];
+for(var fd=0;fd<7;fd++){
+  var fx=3620+fd*168, fw=rr(150,190);
+  ground += '<path d="M'+f(fx)+',486 L'+f(fx+fw)+',478 L'+f(fx+fw+26)+',566 L'+f(fx-14)+',574 Z" fill="'+fieldCols[fd%5]+'" opacity=".9"/>';
+  for(var ln=1;ln<4;ln++)
+    ground += '<path d="M'+f(fx+ln*fw/4)+',484 L'+f(fx+ln*fw/4+10)+',570" stroke="#7d8f4e" stroke-width="2" opacity=".55"/>';
+}
+/* country path winding to the river */
+ground += '<path d="M4800,640 Q4420,596 4180,612 Q3920,628 3680,600 L3680,648 Q3960,676 4200,658 Q4500,642 4800,684 Z" fill="#dcc79c"/>'
+        + '<path d="M4180,612 Q4120,540 4148,486 L4196,486 Q4184,548 4240,606 Z" fill="#d8c096"/>';
+/* village houses */
+build += shop(3980,492,120,66,"",{wall:"#e9dfc6"}) + smoke(4018,404);
+build += shop(4130,486,96,58,"",{wall:"#dfcdaa"});
+build += shop(4460,488,132,72,"茶",{lanterns:true}) + smoke(4502,394);
+build += shop(4640,494,104,60,"",{});
+build += shop(3780,500,92,54,"",{wall:"#e6d7b8"});
+/* haystacks, well, fence */
+[3880,4300,4560].forEach(function(hx){
+  build += '<path d="M'+(hx-26)+',560 Q'+hx+',512 '+(hx+26)+',560 Z" fill="#c9a95e"/>'
+         + '<path d="M'+(hx-18)+',544 h36 M'+(hx-11)+',530 h22" stroke="#a8893e" stroke-width="2.4"/>';
+});
+build += '<g transform="translate(4246,556)"><rect x="-20" y="-16" width="40" height="18" fill="#9a8d76"/>'
+       + '<path d="M-18,-16 v-26 M18,-16 v-26 M-26,-42 h52" stroke="#6b4e30" stroke-width="3.4"/>'
+       + '<path d="M-28,-42 L0,-56 L28,-42 Z" fill="#5c5a55"/><line x1="0" y1="-42" x2="0" y2="-24" stroke="#6b4e30" stroke-width="2"/>'
+       + '<rect x="-6" y="-24" width="12" height="10" fill="#8a6a44"/></g>';
+for(var fc=0;fc<12;fc++)
+  build += '<path d="M'+(3660+fc*34)+',586 v-20 M'+(3660+fc*34)+',576 h34" stroke="#8a6c48" stroke-width="2.6"/>';
+for(var t=0;t<15;t++) build += tree(rr(3640,4760), rr(470,600), rr(.8,1.35));
+build += tree(4080,540,1.5,"willow") + tree(4580,548,1.4,"pine") + tree(4740,520,1.25,"willow");
+/* country folk */
+actor += person(4200,646,1.15,{carry:"pole"});
+actor += person(4360,640,1.1,{flip:true,carry:"basket"});
+actor += person(4020,652,1.05,{hat:"straw"});
+actor += person(4660,646,1.12,{carry:"bundle"});
+actor += person(3900,560,.95,{hat:"straw",still:true});
+actor += person(4330,566,.92,{hat:"straw",flip:true,still:true});
+actor += person(4490,548,.9,{carry:"basket"});
+actor += donkey(4520,652,1.05,true);
+actor += horseCart(3820,656,1.0,{load:true});
+
+/* ---- river band x 940–4800 ---- */
+river += '<path d="M940,540 Q1700,498 2500,516 Q3200,500 3640,518 Q3740,556 3706,622 Q3686,672 3560,686 Q2500,684 1600,692 Q1200,690 940,668 Z" fill="url(#river)"/>'
+       + '<path d="M940,540 Q1700,498 2500,516 Q3200,500 3640,518" stroke="#e8dcc0" stroke-width="5" fill="none" opacity=".8"/>'
+       + '<path d="M940,668 Q1600,692 2500,684 Q3200,682 3560,686" stroke="#d8c096" stroke-width="6" fill="none"/>';
+for(var wv=0;wv<64;wv++){
+  var wx=rr(1010,3560), wy=rr(536,664), wl=rr(46,130);
+  river += '<path class="wave-line" d="M'+f(wx)+','+f(wy)+' q'+f(wl/4)+',-6 '+f(wl/2)+',0 q'+f(wl/4)+',6 '+f(wl/2)+',0" '
+         + 'stroke="#eaf2ec" stroke-width="2.4" fill="none" opacity="'+f(rr(.28,.6))+'" style="animation-delay:'+f(-rr(0,2.6))+'s"/>';
+}
+/* near-bank foreground strip */
+fore += '<path d="M940,720 L940,676 Q2400,700 3560,690 L3740,720 Z" fill="#a8895e"/>'
+      + '<path d="M940,682 Q2400,706 3560,694" stroke="#8a6c48" stroke-width="3" fill="none" opacity=".7"/>';
+
+for(var rd=0;rd<16;rd++){
+  var rdx=rr(3620,3760), rdy=rr(540,660);
+  river += '<path d="M'+f(rdx)+','+f(rdy)+' q'+f(rr(-6,6))+',-26 '+f(rr(-10,10))+',-44" stroke="#6d8a4e" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
+}
+/* ---- section 2: 汴河船隻 x 2400–3600 ---- */
+/* far-bank warehouses & shops */
+build += shop(2560,520,150,84,"糧行",{lanterns:true});
+build += shop(2750,514,128,76,"酒",{awning:true});
+build += shop(2930,518,160,92,"綢緞",{floors:2,lanterns:true});
+build += shop(3120,512,120,72,"藥鋪",{awning:true});
+build += shop(3290,518,142,82,"客店",{lanterns:true}) + smoke(3330,414);
+build += shop(3470,514,118,70,"香料",{awning:true});
+for(var t2=0;t2<8;t2++) build += tree(rr(2440,3580), rr(496,532), rr(.75,1.1),"willow");
+/* dock */
+build += '<path d="M2820,560 h330 l-14,16 h-302 Z" fill="#8a6a44"/>'
+       + '<path d="M2860,576 v22 M2980,576 v24 M3100,576 v22" stroke="#6b4e30" stroke-width="5"/>';
+for(var cr=0;cr<7;cr++)
+  build += '<rect x="'+(2860+cr*40)+'" y="'+(534-(cr%2)*17)+'" width="32" height="26" fill="'+pick(["#a5814f","#96754a","#8c7a5a"])+'" stroke="#6b4e30" stroke-width="1.6"/>';
+actor += person(2910,560,1.0,{carry:"pole",hat:"straw"});
+actor += person(3050,558,1.0,{flip:true,carry:"bundle"});
+actor += person(3180,560,.98,{hat:"straw"});
+actor += flagPole(3520,528,120,"汴");
+/* boats */
+actor += boat(2720,618,1.18,{sail:true,cargo:true});
+actor += boat(3180,646,1.02,{flip:true,cargo:true});
+actor += boat(3480,596,.82,{sail:true});
+actor += boat(2520,652,.78,{flip:true});
+/* near bank walkers */
+fore += person(2620,712,1.25,{carry:"basket"});
+fore += person(3060,714,1.28,{flip:true,carry:"fan"});
+fore += person(3400,710,1.22,{hat:"straw"});
+fore += tree(2900,716,1.15,"willow");
+
+/* ---- section 3: 虹橋市集 x 1200–2400 ---- */
+/* far-bank shops behind bridge */
+build += shop(1300,516,138,80,"茶坊",{awning:true,lanterns:true});
+build += shop(1470,508,116,70,"餅",{});
+build += shop(2160,510,130,78,"酒樓",{floors:2,lanterns:true}) + smoke(2204,410);
+build += shop(2320,516,112,68,"雜貨",{awning:true});
+for(var t3=0;t3<5;t3++) build += tree(rr(1220,2380), rr(492,528), rr(.7,1.05),"willow");
+/* the rainbow bridge: wooden arch, no piers */
+var bx0=1460, bx1=2140, bBase=560, bPeak=392;
+function deckY(x){ var u=(x-bx0)/(bx1-bx0); return bBase - (bBase-bPeak)*Math.sin(Math.PI*u); }
+var bridge = '<g>';
+/* arch ribs */
+for(var rib=0;rib<3;rib++){
+  var off=rib*13;
+  bridge += '<path d="M'+(bx0+6)+','+(bBase+34-off)+' Q1800,'+(bPeak+96-off)+' '+(bx1-6)+','+(bBase+34-off)+'" '
+          + 'stroke="'+(rib===1?"#7a5a38":"#8a6a44")+'" stroke-width="11" fill="none"/>';
+}
+/* vertical struts */
+for(var st=0;st<=16;st++){
+  var sx2=bx0+30+st*((bx1-bx0-60)/16);
+  bridge += '<line x1="'+f(sx2)+'" y1="'+f(deckY(sx2)+8)+'" x2="'+f(sx2)+'" y2="'+f(deckY(sx2)+66)+'" stroke="#6b4e30" stroke-width="4.4"/>';
+}
+/* deck */
+var deckPath='M'+bx0+','+bBase;
+for(var dp=1;dp<=24;dp++){ var dx2=bx0+dp*(bx1-bx0)/24; deckPath+=' L'+f(dx2)+','+f(deckY(dx2)); }
+bridge += '<path d="'+deckPath+'" stroke="#a5814f" stroke-width="15" fill="none"/>'
+        + '<path d="'+deckPath+'" stroke="#6b4e30" stroke-width="3" fill="none" transform="translate(0,-7)"/>'
+        + '<path d="'+deckPath+'" stroke="#7a5a38" stroke-width="3" fill="none" transform="translate(0,7)"/>';
+/* steps at both ends */
+for(var sp=0;sp<5;sp++){
+  bridge += '<rect x="'+(bx0-58+sp*13)+'" y="'+(bBase+34-sp*9)+'" width="60" height="9" fill="#96754a"/>'
+          + '<rect x="'+(bx1-2-sp*13)+'" y="'+(bBase+34-sp*9)+'" width="60" height="9" fill="#96754a"/>';
+}
+/* railing posts + rail */
+var railPath='';
+for(var rp=0;rp<=20;rp++){
+  var rx=bx0+16+rp*((bx1-bx0-32)/20), ry=deckY(rx);
+  bridge += '<line x1="'+f(rx)+'" y1="'+f(ry)+'" x2="'+f(rx)+'" y2="'+f(ry-24)+'" stroke="#6b4e30" stroke-width="3.4"/>';
+  railPath += (rp===0?'M':' L')+f(rx)+','+f(ry-24);
+}
+bridge += '<path d="'+railPath+'" stroke="#7a5a38" stroke-width="4.4" fill="none"/>';
+bridge += '</g>';
+build += bridge;
+/* bridge crowd + flags + lanterns */
+var crowdX=[1520,1605,1688,1760,1836,1912,1990,2068];
+crowdX.forEach(function(cx2,i){
+  actor += person(cx2, deckY(cx2)-2, .98, {flip:i%2===0, carry:pick(["pole","basket","fan","bundle",null])});
+});
+actor += person(1800, deckY(1800)-2, 1.0, {still:true, carry:"fan", color:"#8c4a3a"});
+build += flagPole(1506, deckY(1506), 104, "酒");
+build += flagPole(2096, deckY(2096), 104, "茶", "#4f7268");
+build += lantern(1640, deckY(1640)-34, .9) + lantern(1800, deckY(1800)-38, .95) + lantern(1960, deckY(1960)-34, .9);
+/* boat passing under the arch, mast lowered */
+actor += boat(1802,640,.94,{cargo:true});
+actor += boat(1300,642,.8,{flip:true,sail:true});
+/* bridge-end market stalls */
+build += stall(1370,586,1.05,"果子") + stall(2246,588,1.05,"鮮魚") + stall(2360,600,.95,"花");
+actor += person(1330,600,1.05,{carry:"basket"});
+actor += person(2206,602,1.05,{flip:true});
+actor += person(2296,612,1.0,{carry:"pole",hat:"straw"});
+fore += person(1560,714,1.26,{carry:"pole"});
+fore += person(1980,712,1.24,{flip:true,carry:"basket"});
+fore += tree(1760,718,1.1,"willow");
+
+/* ---- section 4 (left): 城門街市 x 0–1200 ---- */
+/* city wall + gate tower */
+var wall = '<g>';
+wall += '<rect x="-10" y="386" width="560" height="196" fill="#b3a184" stroke="#8a7a5c" stroke-width="2"/>';
+for(var bl=0;bl<9;bl++)
+  wall += '<path d="M'+(bl*62)+',386 h62 M'+(bl*62+18)+',430 h44 M'+(bl*62)+',478 h62 M'+(bl*62+26)+',526 h36" stroke="#97865f" stroke-width="2.4" opacity=".7"/>';
+for(var bt=0;bt<11;bt++)
+  wall += '<rect x="'+(6+bt*50)+'" y="362" width="30" height="26" fill="#a8977a" stroke="#8a7a5c" stroke-width="1.6"/>';
+/* gate arch */
+wall += '<path d="M196,582 L196,486 Q252,438 308,486 L308,582 Z" fill="#3d3125"/>'
+      + '<path d="M196,582 L196,486 Q252,438 308,486 L308,582" stroke="#8a7a5c" stroke-width="7" fill="none"/>'
+      + '<path d="M252,462 v120" stroke="#2c2218" stroke-width="4"/>';
+/* gate tower (城樓) double-eaved */
+wall += '<g transform="translate(252,362)">'
+      + '<rect x="-104" y="-86" width="208" height="86" fill="#d9c69c" stroke="#8a6c48" stroke-width="2"/>'
+      + '<path d="M-104,-60 h208 M-70,-86 v86 M-24,-86 v86 M24,-86 v86 M70,-86 v86" stroke="#7a5c3a" stroke-width="3"/>'
+      + '<rect x="-58" y="-78" width="34" height="40" fill="#f4ead2" stroke="#7a5c3a" stroke-width="2"/>'
+      + '<rect x="24" y="-78" width="34" height="40" fill="#f4ead2" stroke="#7a5c3a" stroke-width="2"/>'
+      + '<path d="M-138,-86 Q0,-116 138,-86 L112,-104 Q0,-128 -112,-104 Z" fill="#4e4c48"/>'
+      + '<rect x="-66" y="-150" width="132" height="46" fill="#e2d2ae" stroke="#8a6c48" stroke-width="2"/>'
+      + '<path d="M-66,-128 h132 M-33,-150 v46 M0,-150 v46 M33,-150 v46" stroke="#7a5c3a" stroke-width="2.6"/>'
+      + '<path d="M-96,-150 Q0,-182 96,-150 L72,-168 Q0,-192 -72,-168 Z" fill="#57534e"/>'
+      + '<path d="M-96,-150 q-10,2 -14,-8 M96,-150 q10,2 14,-8" stroke="#57534e" stroke-width="5" fill="none"/>'
+      + '<rect x="-30" y="-196" width="60" height="24" fill="#3d3125"/>'
+      + '<text class="sign-v" x="0" y="-178" font-size="16" text-anchor="middle">汴京</text>'
+      + '</g>';
+wall += flagPole(150,362,86,"宋","#9c3d2e") + flagPole(356,362,86,"","#44586e");
+wall += lantern(214,470,1.0) + lantern(290,470,1.0);
+lights.push('<circle class="glow flicker" cx="252" cy="540" r="52" fill="url(#lampGlow)"/>');
+build += wall;
+for(var t4=0;t4<4;t4++) build += tree(rr(40,520), rr(560,596), rr(.8,1.15));
+/* street shops */
+build += shop(640,592,150,104,"酒樓",{floors:2,lanterns:true}) + smoke(688,470);
+build += shop(812,596,128,88,"茶坊",{awning:true,lanterns:true});
+build += shop(962,592,142,98,"綢緞莊",{floors:2,lanterns:true});
+build += shop(1112,598,116,80,"藥",{awning:true});
+build += stall(724,640,1.0,"糕餅") + stall(902,644,.95,"扇") + stall(1046,640,1.0,"果子");
+/* street ground */
+ground += '<path d="M0,582 L1240,582 L1240,720 L0,720 Z" fill="#c4ab7e"/>'
+        + '<path d="M0,640 Q620,622 1240,640 L1240,720 L0,720 Z" fill="#b89a6c"/>'
+        + '<path d="M60,686 h1120" stroke="#a8895e" stroke-width="3" stroke-dasharray="34 22" opacity=".7"/>';
+/* street life */
+actor += horseCart(430,668,1.08,{load:true});
+actor += person(252,600,1.02,{still:true,color:"#44586e"});           /* gate guard */
+actor += person(300,602,1.0,{still:true,flip:true,color:"#44586e"});
+actor += person(610,664,1.14,{carry:"pole"});
+actor += person(770,672,1.16,{flip:true,carry:"basket"});
+actor += person(880,660,1.1,{carry:"fan"});
+actor += person(1010,674,1.15,{flip:true,carry:"bundle"});
+actor += person(1140,664,1.1,{hat:"straw",carry:"pole"});
+actor += donkey(150,676,1.0,false);
+fore += person(520,716,1.3,{carry:"basket"});
+fore += person(940,718,1.32,{flip:true});
+fore += tree(70,720,1.25,"pine");
+
+/* inject */
+document.getElementById("skyLayer").innerHTML = sky;
+document.getElementById("farLayer").innerHTML = far;
+document.getElementById("groundLayer").innerHTML = ground;
+document.getElementById("riverLayer").innerHTML = river;
+document.getElementById("buildLayer").innerHTML = build;
+document.getElementById("actorLayer").innerHTML = actor;
+document.getElementById("foreLayer").innerHTML = fore;
+document.getElementById("lightLayer").innerHTML = lights.join("");
+
+/* ---------------- hotspots ---------------- */
+var SPOTS = [
+ {x:4200,y:436,tag:"郊野村舍",kicker:"郊野田園",title:"春郊村舍",
+  body:"長卷由右端展開，先見春郊景象：田疇、柳樹、村舍與挑擔趕路的人。清明時節，汴京人出城踏青、掃墓，郊野正是入城前的序曲。",
+  fact:"<b>小知識</b>　原作卷首有騎驢的旅人、推車的農人與田間勞作的身影，動態版把這份春日生氣留在卷首。"},
+ {x:3000,y:600,tag:"汴河漕船",kicker:"汴河船隻",title:"汴河漕運",
+  body:"汴河是北宋都城的命脈，江南的糧食與物資經漕運源源入京。船工搖櫓、撐篙，碼頭上挑夫往來卸貨，河岸倉廩與店鋪林立。",
+  fact:"<b>小知識</b>　原作中的大船形制寫實，船艙、桅杆、舵櫓俱全，是研究宋代船舶的重要圖像資料。"},
+ {x:1800,y:356,tag:"虹橋",kicker:"虹橋市集",title:"虹橋",
+  body:"虹橋是全卷的高潮：一座無柱的木拱橋飛跨汴河，橋面人潮熙攘，攤販、挑夫、騎馬者擠作一團；橋下大船正要穿橋而過，船工忙著放倒桅杆。",
+  fact:"<b>小知識</b>　這種木拱橋以梁木交錯搭成，不用橋墩，方便船隻通行，時人稱為「虹橋」，形如飛虹。"},
+ {x:2246,y:512,tag:"橋頭市集",kicker:"虹橋市集",title:"橋頭市集",
+  body:"橋頭兩端攤市雲集：賣果子、鮮魚、花卉的小販就地擺攤，酒旗、茶旗迎風招展。橋市相連，是汴京最熱鬧的地段。",
+  fact:"<b>小知識</b>　原作畫了七百多個人物、三百多隻牲畜，橋頭一帶密度最高，堪稱宋代的「街景實錄」。"},
+ {x:252,y:300,tag:"城門城樓",kicker:"城門街市",title:"城門與城樓",
+  body:"卷尾抵達城門：高聳的城牆與雙層城樓守著入城要道，車馬行人穿門而過。城樓上的匾額與旗幟，標示著帝都的氣象。",
+  fact:"<b>小知識</b>　北宋汴京（東京開封府）人口逾百萬，是當時世界數一數二的大城市。"},
+ {x:640,y:500,tag:"酒樓",kicker:"城門街市",title:"酒樓茶坊",
+  body:"入城之後街市繁華，兩層的酒樓掛起燈籠與招牌，茶坊、綢緞莊、藥鋪一字排開。宋代市井打破坊市界限，店鋪沿街開設，夜市興盛。",
+  fact:"<b>小知識</b>　原作中知名的「孫羊正店」就是一間大酒樓，門前酒旗高懸；點「夜遊汴京」，看燈火亮起的街市。"},
+ {x:430,y:612,tag:"街市車馬",kicker:"城門街市",title:"街市車馬",
+  body:"街道上馬車、驢馱、挑擔與步行者交錯而行，送貨的、趕集的、閒逛的各忙各的。宋代的物流與市井生活，在這一格格畫面裡活了起來。",
+  fact:"<b>小知識</b>　原作長約 5.28 公尺、高僅 24.8 公分，人物小如豆粒，卻個個神態分明。"},
+ {x:3520,y:452,tag:"河畔碼頭",kicker:"汴河船隻",title:"河畔碼頭",
+  body:"河岸邊倉庫與店鋪相連，貨物在此集散：糧行、客店、香料鋪沿河而設。汴河帶來的不只是水，更是整座城市的繁華。",
+  fact:"<b>小知識</b>　「清明」在原作中也可能指政治清明之意，畫名含義至今仍是學界討論的話題。"}
+];
+var inner = document.getElementById("scrollInner");
+var card = document.getElementById("card");
+SPOTS.forEach(function(s,i){
+  var btn = document.createElement("button");
+  btn.className = "hotspot";
+  btn.style.left = (s.x/4800*100) + "%";
+  btn.style.top = ((s.y-90)/630*100) + "%";
+  btn.setAttribute("aria-label","解說："+s.tag);
+  btn.innerHTML = '<span class="ring"></span><span class="dot"></span><span class="tag">'+s.tag+'</span>';
+  btn.addEventListener("click",function(ev){
+    ev.stopPropagation();
+    document.querySelectorAll(".hotspot.active").forEach(function(el){el.classList.remove("active");});
+    btn.classList.add("active");
+    document.getElementById("cardKicker").textContent = s.kicker;
+    document.getElementById("cardTitle").textContent = s.title;
+    document.getElementById("cardBody").textContent = s.body;
+    document.getElementById("cardFact").innerHTML = s.fact;
+    card.classList.remove("hidden");
+    if(window.innerWidth<=640) card.scrollIntoView({behavior:"smooth",block:"nearest"});
+  });
+  inner.appendChild(btn);
+});
+document.getElementById("cardClose").addEventListener("click",function(){
+  card.classList.add("hidden");
+  document.querySelectorAll(".hotspot.active").forEach(function(el){el.classList.remove("active");});
+});
+
+/* ---------------- scrolling engine ---------------- */
+var vp = document.getElementById("viewport");
+var playBtn = document.getElementById("playBtn");
+var speedInput = document.getElementById("speed");
+var speedOut = document.getElementById("speedOut");
+var progressBar = document.getElementById("progressBar");
+var sectionName = document.getElementById("sectionName");
+var sectionSub = document.getElementById("sectionSub");
+var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var playing = !reduced;
+var speed = 1, dragging = false, lastT = null, resumeAfterDrag = false;
+
+function maxScroll(){ return Math.max(0, vp.scrollWidth - vp.clientWidth); }
+function setPlaying(p){
+  playing = p;
+  playBtn.textContent = p ? "❚❚ 暫停捲動" : "▶ 自動捲動";
+  playBtn.setAttribute("aria-pressed", p ? "true" : "false");
+}
+playBtn.addEventListener("click",function(){ setPlaying(!playing); });
+speedInput.addEventListener("input",function(){
+  speed = parseFloat(speedInput.value);
+  speedOut.textContent = speed.toFixed(speed<1?2:1).replace(/0$/,"") + "×";
+});
+function tick(t){
+  if(lastT===null) lastT = t;
+  var dt = Math.min(64, t-lastT); lastT = t;
+  if(playing && !dragging){
+    var m = maxScroll();
+    if(m>0){
+      var next = vp.scrollLeft - (52*speed*dt/1000);
+      if(next <= 0){ next = startScroll(); }  /* loop back to 卷首 */
+      vp.scrollLeft = next;
+    }
+  }
+  updateChrome();
+  requestAnimationFrame(tick);
+}
+var SECTIONS = [
+  [0.75,"郊野田園","卷首 · 春郊踏青"],
+  [0.50,"汴河船隻","漕船往來 · 碼頭卸貨"],
+  [0.25,"虹橋市集","木拱飛虹 · 橋市熙攘"],
+  [0.00,"城門街市","卷尾 · 帝都繁華"]
+];
+var curSection = "";
+function updateChrome(){
+  var m = maxScroll();
+  var frac = m>0 ? 1 - vp.scrollLeft/m : 0;
+  progressBar.style.width = (frac*100).toFixed(1) + "%";
+  var center = (vp.scrollLeft + vp.clientWidth/2) / Math.max(1,vp.scrollWidth);
+  for(var i=0;i<SECTIONS.length;i++){
+    if(center >= SECTIONS[i][0]){
+      if(curSection !== SECTIONS[i][1]){
+        curSection = SECTIONS[i][1];
+        sectionName.textContent = SECTIONS[i][1];
+        sectionSub.textContent = SECTIONS[i][2];
+      }
+      break;
+    }
+  }
+}
+/* jump buttons */
+document.querySelectorAll("[data-jump]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    var frac = parseFloat(btn.getAttribute("data-jump"));
+    var target = frac*vp.scrollWidth - vp.clientWidth/2;
+    vp.scrollTo({left:Math.max(0,Math.min(maxScroll(),target)), behavior: reduced ? "auto" : "smooth"});
+  });
+});
+/* drag to scroll (mouse + touch via pointer events; native touch pan also works) */
+var dragStartX=0, dragStartScroll=0, dragMoved=false;
+vp.addEventListener("pointerdown",function(e){
+  if(e.target.closest(".hotspot")) return;
+  dragging = true; dragMoved = false;
+  dragStartX = e.clientX; dragStartScroll = vp.scrollLeft;
+  resumeAfterDrag = playing;
+  vp.classList.add("dragging");
+});
+window.addEventListener("pointermove",function(e){
+  if(!dragging) return;
+  var dx = e.clientX - dragStartX;
+  if(Math.abs(dx) > 3) dragMoved = true;
+  if(e.pointerType === "mouse") vp.scrollLeft = dragStartScroll - dx;
+});
+window.addEventListener("pointerup",function(){
+  if(!dragging) return;
+  dragging = false;
+  vp.classList.remove("dragging");
+});
+/* vertical wheel -> horizontal scroll */
+vp.addEventListener("wheel",function(e){
+  if(Math.abs(e.deltaY) > Math.abs(e.deltaX)){
+    e.preventDefault();
+    vp.scrollLeft += e.deltaY;
+  }
+},{passive:false});
+/* keyboard */
+vp.setAttribute("tabindex","0");
+vp.setAttribute("aria-label","清明上河圖長卷，可用方向鍵橫向捲動");
+vp.addEventListener("keydown",function(e){
+  if(e.key==="ArrowLeft"){ vp.scrollLeft -= 140; e.preventDefault(); }
+  if(e.key==="ArrowRight"){ vp.scrollLeft += 140; e.preventDefault(); }
+  if(e.key===" "){ setPlaying(!playing); e.preventDefault(); }
+});
+/* day / night */
+var nightBtn = document.getElementById("nightBtn");
+nightBtn.addEventListener("click",function(){
+  var night = document.body.classList.toggle("night");
+  nightBtn.textContent = night ? "☀ 回到白天" : "🌙 夜遊汴京";
+  nightBtn.setAttribute("aria-pressed", night ? "true" : "false");
+});
+/* start at the right end (卷首) and roll */
+function startScroll(){
+  return Math.max(0, Math.min(maxScroll(), 0.875*vp.scrollWidth - vp.clientWidth/2));
+}
+function start(){
+  vp.scrollLeft = startScroll();
+  setPlaying(playing);
+  updateChrome();
+  requestAnimationFrame(tick);
+}
+if(document.readyState === "complete") start();
+else window.addEventListener("load", start);
+})();
+</script>
+</body>
+</html>
